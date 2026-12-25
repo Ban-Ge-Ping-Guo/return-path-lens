@@ -1,7 +1,7 @@
 'use strict';
 const ReturnPath=(()=>{
   const pcb=typeof module==='undefined'?PCB:require('./pcb');
-  const EPS=1e-8;
+  const EPS=1e-8,MAX_POINTS=450;
   const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
   const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]];
   const cross=(u,v)=>u[0]*v[1]-u[1]*v[0];
@@ -16,7 +16,7 @@ const ReturnPath=(()=>{
       if(p!==signal&&Math.abs(p.reduce((a,v,i)=>a+cross(v,p[(i+1)%p.length]),0))<EPS)throw Error('多边形面积为零。');
       count+=p.length;
     }
-    if(count>450||signal.length>80)throw Error('请先裁取局部，轮廓与信号线共限 450 点，信号线最多 80 点。');
+    if(count>MAX_POINTS||signal.length>80)throw Error('请先裁取局部，轮廓与信号线共限 450 点，信号线最多 80 点。');
     if(length(signal)<EPS)throw Error('信号长度为零。');
   }
   // Even-odd membership supports a single KiCad contour bridged to an inner ring.
@@ -173,24 +173,81 @@ const ReturnPath=(()=>{
     return {results,gaps:g.direct,missing:g.direct.reduce((s,p)=>s+length(p),0),trace:length(data.signal),
       unstable:(a===null)!==(b===null)||(a!==null&&Math.abs(a-b)>0.05*Math.max(a,b))};
   }
+  // Lossless only: remove repeated consecutive points and intermediate
+  // points on strictly monotone horizontal/vertical runs. Preserve reversals,
+  // diagonal bends, tiny jogs and all separate contours in the same net.
+  function compact(points){
+    const out=[];
+    const equal=(a,b)=>a[0]===b[0]&&a[1]===b[1];
+    const between=(a,b,c)=>a<b&&b<c||a>b&&b>c;
+    for(const p of points){
+      const a=out.at(-2),b=out.at(-1);
+      if(b&&equal(b,p))continue;
+      if(a&&((a[0]===b[0]&&b[0]===p[0]&&between(a[1],b[1],p[1]))||
+        (a[1]===b[1]&&b[1]===p[1]&&between(a[0],b[0],p[0]))))out.pop();
+      out.push(p);
+    }
+    if(out.length>1&&equal(out[0],out.at(-1)))out.pop();
+    return out;
+  }
+  function inspectZone(entry,index){
+    const {key,layer,net,planes,raw,unsupported}=entry;
+    const count=planes.reduce((n,p)=>n+p.length,0);
+    let reason='';
+    if(unsupported)reason='含非直线或无效顶点';
+    else if(count+2>MAX_POINTS)reason='铜区超限 '+count+' > '+(MAX_POINTS-2)+'，直线需另留 2 点';
+    else {
+      try{validate({planes,holes:[],signal:[[0,0],[1,0]]})}
+      catch(e){reason=e.message}
+    }
+    return {index,key,layer,net,raw,count,reason,valid:!reason};
+  }
+  // A convenience filter for human review. It does not infer the right
+  // reference plane from geometry or treat a layer as an electrical return.
+  function coveredSignals(board,index){
+    const zone=board.zoneInfo[index];
+    if(!zone?.valid)return [];
+    const planes=board.zones[index][1];
+    const geo=build({planes,holes:[],signal:[[0,0],[1,0]]});
+    const points=planes.flat();
+    const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+    const lo=Math.min(...xs),hi=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys);
+    const inside=([x,y])=>x>lo&&x<hi&&y>top&&y<bottom;
+    const selected=[];
+    board.signals.forEach((s,i)=>{
+      if(s.layer!==zone.layer&&s.net!==zone.net&&s.points.every(inside)&&s.points.every(geo.copper))selected.push(i);
+    });
+    return selected;
+  }
   function readBoard(text){
-    const {all,one,parse,xy}=pcb,board=parse(text);
+    const {all,one,read,xy}=pcb,{board,repairs}=read(text);
     const names=new Map(all(board,'net').map(a=>[a[1],a[2]||a[1]]));
     const net=x=>one(x,'net_name')[1]||names.get(one(x,'net')[1])||one(x,'net')[1]||'?';
-    const zones=new Map();
+    const groups=new Map();
     for(const z of all(board,'zone'))for(const f of all(z,'filled_polygon')){
       const layer=one(f,'layer')[1]||one(z,'layer')[1];
       if(!layer||!layer.endsWith('.Cu'))continue;
       const key=layer+' · '+net(z);
-      if(!zones.has(key))zones.set(key,[]);
-      zones.get(key).push(all(one(f,'pts'),'xy').map(a=>a.slice(1,3).map(Number)));
+      if(!groups.has(key))groups.set(key,{key,layer,net:net(z),planes:[],raw:0,unsupported:false});
+      const item=groups.get(key),points=[];
+      for(const a of one(f,'pts').slice(1)){
+        if(!Array.isArray(a)||a[0]!=='xy'||a.length!==3){item.unsupported=true;continue}
+        const coord=a.slice(1).map(Number);
+        if(coord.some(n=>!Number.isFinite(n)||Math.abs(n)>10000))item.unsupported=true;
+        points.push(coord);
+      }
+      item.raw+=points.length;
+      item.planes.push(compact(points));
     }
+    const zones=[...groups.values()].map(g=>[g.key,g.planes]);
+    const zoneInfo=[...groups.values()].map(inspectZone);
     const signals=all(board,'segment').map((s,i)=>({
-      label:(i+1)+' · '+one(s,'layer')[1]+' · '+net(s),points:[xy(s,'start'),xy(s,'end')]
+      label:(i+1)+' · '+one(s,'layer')[1]+' · '+net(s),points:[xy(s,'start'),xy(s,'end')],
+      layer:one(s,'layer')[1],net:net(s)
     }));
-    if(!zones.size||!signals.length)throw Error('请先在 KiCad 重新填充铜区并保存。需要 filled_polygon 和直线 segment。');
-    return {zones:[...zones],signals};
+    if(!zones.length||!signals.length)throw Error('请先在 KiCad 重新填充铜区并保存。需要 filled_polygon 和直线 segment。');
+    return {zones,zoneInfo,signals,repairs};
   }
-  return {analyse,build,readBoard,validate};
+  return {analyse,build,readBoard,validate,coveredSignals};
 })();
 if(typeof module!=='undefined')module.exports=ReturnPath;

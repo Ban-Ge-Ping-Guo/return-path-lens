@@ -19,9 +19,14 @@
   <h2>参考平面</h2>
   <div id="examples" class="two"><button data-case="slot">开槽</button><button data-case="solid">整面铜</button><button data-case="split">贯穿槽</button><button data-case="thin">窄桥</button></div>
   <div id="selectors" hidden>
+    <p class="muted" id="zoneCount"></p>
     <label>选择 KiCad 铜区<select id="plane"></select></label>
+    <p id="zoneStatus" aria-live="polite"></p>
+    <details><summary>查看全部轮廓与原因</summary><div class="wrap" id="zoneList"></div></details>
+    <label><input type="checkbox" id="covered"> 仅列异层异网且两端落铜的线段</label>
     <label>单段信号投影<select id="segment"></select></label>
     <button id="read">分析所选组合</button>
+    <p class="muted">自动预选只方便浏览。请核对实际参考面。改选后点分析，当前图以图上标题为准。</p>
   </div>
   <label>长边粗网格 <select id="grid"><option value="24">24 / 48</option><option selected value="48">48 / 96</option><option value="80">80 / 160</option></select></label>
   <label><input type="checkbox" id="coarse"> 叠加粗网格路径</label>

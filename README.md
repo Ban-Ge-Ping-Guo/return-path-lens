@@ -23,6 +23,16 @@ Open **index.html** directly in a modern browser. No service, build or library i
 - **model.js** splits each projected segment at polygon crossings and classifies the open intervals using even-odd membership. It checks the straight connection first. Otherwise an eight-neighbour A* search uses Euclidean distances, checking full edges against boundaries rather than sampling just their endpoints. The endpoints connect to visible centres within two grid spacings. A short line-of-sight pass removes redundant bends. Boundary-only connections are rejected conservatively.
 - **app.js** owns SVG and interactions. **ui.js** handles local files. A connectivity disagreement or a length difference above 5% of the larger value prompts a review.
 
+## KiCad import checks
+
+The copper selector puts groups eligible for analysis first. Select a group to see its point count or rejection reason. The full list shows original and reduced counts when they differ. A straight signal consumes two of the 450 points, leaving 448 for the whole layer/net group. The importer drops duplicate consecutive points, repeated closing points and interior points of strictly monotonic axis-aligned runs. It preserves reversals, diagonal detail and separate contours. A group containing an unsupported vertex is unavailable, even if the total is small.
+
+The optional checkbox lists straight segments on a different layer and net with both endpoints inside the selected fill. A gap may still lie between the endpoints. Confirm the actual reference net and layer yourself. This filter is a convenience, not a stack-up inference. Changing a selection takes effect with **分析所选组合**. If every group is unavailable, the previous canvas remains visible with a warning. Prepare a verified local JSON region before continuing.
+
+The parser accepts one narrow form of malformed teardrop metadata. It infers an opening delimiter only for a numeric `filter_ratio` immediately following `curved_edges` inside `teardrops`, and reports the count. It does not rewrite the PCB. Other mismatched parentheses are rejected.
+
+Read-only checks used demo files supplied with KiCad 9.0.9 and 10.0.3. The UI size limit excluded one and two files respectively. Fill and segment lists were extracted from 16/19 and 15/17 remaining files. Only 5/19 and 5/17 had at least one group eligible for analysis. The sets overlap. A readable file does not guarantee an appropriate reference layer or a usable route.
+
 ## Verification and scope
 
 Run `node --test` with Node 20+. Cases include a known slot lower bound, subcell gaps, a resolution-dependent bridge, overlapping areas, corner contact, a synthetic KiCad excerpt and invalid input.

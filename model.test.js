@@ -53,3 +53,58 @@ test('multi-leg gaps and invalid inputs',()=>{
   assert.throws(()=>M.analyse({...demo,signal:[[0,0],[0,0]]}));
   assert.throws(()=>M.analyse(demo,99));
 });
+
+// Synthetic parser cases. No board files or embedded media are needed.
+const PCB=require('./pcb');
+test('only the adjacent malformed teardrop ratio is repaired in memory',()=>{
+  const raw='(kicad_pcb (pad (teardrops (curved_edges no)filter_ratio 0.35) (enabled yes))) (zone (id 4)))';
+  const good=raw.replace('filter_ratio','(filter_ratio');
+  const actual=PCB.read(raw);
+  assert.equal(actual.repairs,1);
+  assert.equal(PCB.read(good).repairs,0);
+  assert.deepEqual(actual.board,PCB.parse(good));
+  assert.equal(PCB.one(PCB.one(actual.board,'zone'),'id')[1],'4');
+});
+test('quoted lookalikes, other parents and invalid ratios keep strict parsing',()=>{
+  const quoted='(kicad_pcb (note "(curved_edges no)filter_ratio 0.35)"))';
+  assert.equal(PCB.read(quoted).repairs,0);
+  for(const expr of [
+    '(zone (curved_edges no)filter_ratio 0.5))',
+    '(teardrops (curved_edges no)filter_ratio bad))',
+    '(teardrops (curved_edges no) filter_ratio 0.1))',
+    '(teardrops (other yes)filter_ratio 0.1))'
+  ])assert.throws(()=>PCB.read('(kicad_pcb '+expr+')'));
+});
+function shape(pts,net){
+  return '(zone (layer "B.Cu") (net_name "'+net+'") (filled_polygon (pts '+
+    pts.map(([x,y])=>'(xy '+x+' '+y+')').join(' ')+')))';
+}
+function mixedBoard(){
+  const zigzag=Array.from({length:450},(_,i)=>[i,i%2]);
+  const straight=Array.from({length:450},(_,i)=>[i,0]);
+  return M.readBoard('(kicad_pcb (teardrops (curved_edges no)filter_ratio 0.7)) '+
+    shape([...zigzag,[449,20],[0,20]],'A')+
+    shape([...straight,[449,20],[0,20],[0,20],[0,0]],'B')+
+    '(segment (start 1 2)(end 8 2)(layer "F.Cu")(net "X"))'+
+    '(segment (start 1 2)(end 8 2)(layer "B.Cu")(net "X"))'+
+    '(segment (start 1 2)(end 8 2)(layer "F.Cu")(net "B"))'+
+    '(segment (start 1 2)(end 8 23)(layer "F.Cu")(net "X")))');
+}
+test('group metadata preserves point limits and counts lossless reductions',()=>{
+  const b=mixedBoard(),[a,c]=b.zoneInfo;
+  assert.equal(b.repairs,1);
+  assert.equal(a.count,452);assert.equal(a.valid,false);assert.match(a.reason,/448/);
+  assert.equal(c.raw,454);assert.equal(c.valid,true);assert.equal(c.count,4);
+  assert.deepEqual(M.coveredSignals(b,1),[0]);
+  assert.deepEqual(M.coveredSignals(b,0),[]);
+  assert.equal(M.analyse({planes:b.zones[1][1],holes:[],signal:b.signals[0].points}).missing,0);
+});
+test('axis reversals and tiny nonzero jogs are never smoothed away',()=>{
+  const pts=[[0,0],[5,0],[4,0],[6,.000001],[10,0],[10,10],[0,10]];
+  const b=M.readBoard('(kicad_pcb '+shape(pts,'A')+'(segment (start 1 3)(end 2 3)))');
+  assert.deepEqual(b.zones[0][1][0],pts);
+});
+test('unsupported vertices quarantine the entire group',()=>{
+  const board='(kicad_pcb (zone (layer "B.Cu") (filled_polygon (pts (xy 0 0)(arc (start 0 1))(xy 1 1)(xy 3 0)))) (segment (start 1 1)(end 1 2)))';
+  assert.equal(M.readBoard(board).zoneInfo[0].valid,false);
+});

@@ -153,7 +153,36 @@ by('examples').onclick=guard(e=>{
   if(kind==='split'||kind==='thin')data.holes[0][0][1]=data.holes[0][1][1]=kind==='split'?-1:.25;
   render(data,e.target.innerText+' · 示例');
 });
+function zoneLabel(z){
+  const count=(z.raw===z.count?'':z.raw+' → ')+z.count+' 点';
+  return (z.valid?'可算':'不可算')+' · '+count+' · '+z.key+(z.reason?' · '+z.reason:'');
+}
+function selectZone(){
+  const index=Number(by('plane').value),z=board.zoneInfo[index];
+  const candidates=!z.valid?[]:by('covered').checked?ReturnPath.coveredSignals(board,index):board.signals.map((_,i)=>i);
+  by('segment').innerHTML=options(candidates.map(i=>[i,board.signals[i].label]),candidates[0]);
+  by('read').disabled=by('segment').disabled=!candidates.length;
+  by('covered').disabled=!z.valid;
+  by('zoneStatus').className=candidates.length?'muted':'notice';
+  by('zoneStatus').textContent=z.valid?(candidates.length?z.count+' 点 · '+candidates.length+' 段可选':'无符合筛选的线段，可取消勾选或更换铜区。'):z.reason;
+}
+function presentBoard(input){
+  board=input;
+  const sorted=board.zoneInfo.slice().sort((a,b)=>Number(b.valid)-Number(a.valid));
+  const usable=sorted.filter(z=>z.valid).length;
+  by('zoneCount').textContent=usable+' / '+sorted.length+' 组可算。铜区最多 448 点，另留 2 点给信号。'+
+    (board.repairs?'仅解析时补齐 '+board.repairs+' 处泪滴设置缺失的左括号，原文件未改。':'');
+  by('zoneList').innerHTML=sorted.map(z=>'<p class="'+(z.valid?'good':'hot')+'">'+esc(zoneLabel(z))+'</p>').join('');
+  by('plane').innerHTML=options(sorted.map(z=>[z.index,zoneLabel(z)]),sorted[0].index);
+  by('covered').checked=false;
+  by('selectors').hidden=false;
+  selectZone();
+  if(usable)read();
+  else throw Error('本板暂无可计算组合，下方仍保留上一次结果。请查看轮廓列表并准备局部 JSON。');
+}
+by('plane').onchange=by('covered').onchange=guard(selectZone);
 function read(){
+  if(by('read').disabled)return;
   const [key,planes]=board.zones[+by('plane').value];
   const s=board.signals[+by('segment').value];
   render({planes,holes:[],signal:s.points},s.label+' → '+key);
@@ -169,11 +198,7 @@ loadFile((text,name)=>{
     render(data,data.label||'载入的几何');
     by('selectors').hidden=true;
   }else{
-    board=ReturnPath.readBoard(text);
-    by('plane').innerHTML=options(board.zones.map(([k],i)=>[i,k]),0);
-    by('segment').innerHTML=options(board.signals.map((s,i)=>[i,s.label]),0);
-    by('selectors').hidden=false;
-    read();
+    presentBoard(ReturnPath.readBoard(text));
   }
 });
 render(example,'开槽 · 示例');
