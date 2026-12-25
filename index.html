@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Return Path Lens</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header>
+  <div class="brand"><b aria-hidden="true">∿</b><div><h1>Return Path Lens</h1><p class="muted">信号投影与参考面 · 几何检查</p></div></div>
+  <div class="row"><label class="file">打开 PCB / JSON<input id="upload" hidden type="file" accept=".kicad_pcb,.json"></label><button id="snapshot">导出 SVG</button><button class="primary" id="save">保存分析</button></div>
+</header>
+<div id="error" role="alert"></div>
+<div class="grid">
+<div class="stack">
+<aside>
+  <h2>参考平面</h2>
+  <div id="examples" class="two"><button data-case="slot">开槽</button><button data-case="solid">整面铜</button><button data-case="split">贯穿槽</button><button data-case="thin">窄桥</button></div>
+  <div id="selectors" hidden>
+    <label>选择 KiCad 铜区<select id="plane"></select></label>
+    <label>单段信号投影<select id="segment"></select></label>
+    <button id="read">分析所选组合</button>
+  </div>
+  <label>长边粗网格 <select id="grid"><option value="24">24 / 48</option><option selected value="48">48 / 96</option><option value="80">80 / 160</option></select></label>
+  <label><input type="checkbox" id="coarse"> 叠加粗网格路径</label>
+  <label><input type="checkbox" checked id="show"> 绘制铜面内的候选路径</label>
+  <p class="muted">橙红色是信号正下方缺少参考铜的区间。白色虚线连接整条信号的首尾投影。</p>
+</aside>
+<aside>
+  <h2>编辑信号</h2>
+  <label>当前折点<select id="point"></select></label>
+  <div class="fields" id="coords"></div>
+  <div class="row"><button id="move">更新位置</button><button id="add">插入中点</button><button id="remove">删除</button></div>
+</aside>
+<details><summary>编辑铜区和路径 JSON</summary>
+<p>planes 是铜区多边形的并集，holes 是需要从中扣去的区域。signal 是一条折线。坐标单位 mm，右下为正。</p>
+<textarea id="data" rows="14" spellcheck="false" aria-label="平面几何"></textarea>
+<button id="apply">重新计算</button>
+</details>
+</div>
+<div class="stack">
+<section id="stage">
+  <div class="bar"><h2 id="caption">信号与参考面</h2><small>拖动黄点 · 松手重算</small></div>
+  <div class="view" id="view"></div>
+  <div class="stats">
+    <div><small>信号长度</small><strong id="trace"></strong></div><div><small>投影缺铜</small><strong id="missing" class="hot"></strong></div><div><small>候选绕行</small><strong id="distance"></strong></div>
+  </div>
+  <p id="result" class="notice" aria-live="polite"></p>
+</section>
+<section>
+  <h2>分辨率复核</h2>
+  <div id="review"></div>
+  <details><summary>投影缺铜区间 · mm</summary><div id="intervals" class="wrap"></div></details>
+</section></div></div>
+<footer>只检查单层二维铜区。没有计算真实回流分布、阻抗、EMI 或过孔跨层路径。导入前请重新铺铜并核实参考层与网络，过期填充和缺失轮廓会影响结果。</footer>
+</main>
+<script src="pcb.js"></script>
+<script src="model.js"></script>
+<script src="ui.js"></script>
+<script src="app.js"></script>
+</body></html>
