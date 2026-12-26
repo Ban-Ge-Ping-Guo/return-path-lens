@@ -1,5 +1,7 @@
 # Return Path Lens
 
+After downloading and extracting the repository, open the [new workspace](studio/index.html) in your browser. Switch to the disconnected example and check whether a return path exists. The [original interface](index.html) and [architecture diagram](studio/architecture.html) also open locally.
+
 [中文说明](README.zh-CN.md)
 
 ![return-path-lens in the browser](docs/preview.jpg)

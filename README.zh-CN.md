@@ -1,5 +1,7 @@
 # Return Path Lens · 参考面检查
 
+下载并解压完整仓库后，用浏览器在本地打开[新版工作区](studio/index.html)。切到参考面断开的示例，检查回流路径是否连通。也可打开[原版界面](index.html)或在本地查看[架构图](studio/architecture.html)。
+
 [English](README.md)
 
 ![return-path-lens in the browser](docs/preview.jpg)
